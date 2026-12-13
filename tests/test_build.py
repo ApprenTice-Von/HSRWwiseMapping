@@ -109,3 +109,36 @@ def test_collision(tmp_path, run):
         run("--base", base, "--version", 48)
     with pytest.raises(SystemExit):
         run("--version", 47, "--out-dir", tmp_path / "game")
+
+
+def test_sfx_and_prefetch(tmp_path, run, monkeypatch):
+    windows = tmp_path / "game/StarRail_Data/Persistent/Audio/AudioPackage/Windows"
+    sfx = fnv("sfx/fx_1.wem")
+    (tmp_path / "config/SFXConfig.json").write_text('[{"SFXPath":"fx_1"}]')
+    data = struct.pack("<4s7IQ4I", b"AKPK", 48, 1, 0, 0, 0, 28, 1, sfx, 1, 12, 56, 0)
+    (windows / "English/wrong.pck").write_bytes(data + b"RIFF\x04\0\0\0WAVE")
+    package = windows / "sound.pck"
+    package.write_bytes(data + b"RIFF\x08\0\0\0WAVE")
+    monkeypatch.setattr(build, "recover", lambda *args: None)
+    _, _, target = run("--version", 47)
+    assert load(target).languages == ("English", "SFX")
+    assert sfx not in load(target).records
+    package.write_bytes(data + b"RIFF\x04\0\0\0WAVE")
+    run("--version", 47)
+    assert load(target).records[sfx] == ("SFX", r"fx\fx_1")
+    base = tmp_path / "base.map"
+    base.write_bytes(dumps(Mapping(47, ("English",), {9: ("English", "story")})))
+    _, report, target = run("--base", base)
+    assert load(target).languages == ("English",)
+    assert json.loads(report.read_text().splitlines()[0])["excluded"] == ["SFX"]
+
+
+def test_fresh_protects_animewwise_without_base(tmp_path, run):
+    repo = tmp_path / "upstream"
+    (repo / "maps").mkdir(parents=True)
+    (repo / "mapper.py").touch()
+    target = repo / "maps/hkrpg.map"
+    target.write_bytes(b"old")
+    with pytest.raises(SystemExit):
+        run("--version", 47, "--out-dir", repo)
+    assert target.read_bytes() == b"old"

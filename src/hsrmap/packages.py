@@ -41,11 +41,14 @@ class Entry:
         return data
 
     def complete(self):
-        if self.size < 12 or self.offset + self.size > self.package.stat().st_size:
-            return False
         with self.package.open("rb") as stream:
-            stream.seek(self.offset)
-            head = stream.read(12)
+            return self.complete_in(stream, self.package.stat().st_size)
+
+    def complete_in(self, stream, length):
+        if self.size < 12 or self.offset + self.size > length:
+            return False
+        stream.seek(self.offset)
+        head = stream.read(12)
         order = {b"RIFF": "little", b"RIFX": "big"}.get(head[:4])
         return bool(
             order

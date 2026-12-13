@@ -3,6 +3,7 @@
 import json
 import re
 from collections import defaultdict
+from contextlib import ExitStack
 
 from .packages import entries, fnv, packages
 
@@ -53,9 +54,29 @@ def update(m, directory, game, radius, emit):
             for kind, item in entries(path):
                 if kind == "external":
                     index[item.ident].append(item)
+    # 大量候选交错访问多种语言的同一批包，限制同时打开的句柄数。
+    with ExitStack() as stack:
+        streams = {}
+
+        def complete(item):
+            path = item.package
+            if path not in streams:
+                if len(streams) >= 64:
+                    stack.close()
+                    streams.clear()
+                streams[path] = (
+                    stack.enter_context(path.open("rb")),
+                    path.stat().st_size,
+                )
+            return item.complete_in(*streams[path])
+
+        merge(m, candidates(directory, radius), index, complete, emit)
+
+
+def merge(m, rows, index, complete, emit):
     additions = {}
     conflicts = set()
-    for sfx, path, file in candidates(directory, radius):
+    for sfx, path, file in rows:
         filename = path.split("\\")[-1] + ".wem"
         for lang in m.languages:
             if (lang == "SFX") != sfx:
@@ -85,7 +106,7 @@ def update(m, directory, game, radius, emit):
                     item.package.parent.name == lang
                     or (sfx and item.package.parent.name == "Windows")
                 )
-                and item.complete()
+                and complete(item)
             ]
             if not valid:
                 emit("unverified", **info)
