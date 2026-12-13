@@ -1,6 +1,6 @@
 # 开发约定
 
-面向 Windows 的独立 Python CLI。用户操作与输入版本见 [README](README.md)，原始需求见 [启动文档](HSR_MAPPING_BOOTSTRAP.md)。中文维护项目文档，命令或行为变化时同步英文 README。
+面向 Windows 的独立 Python CLI。用户操作与输入版本见 [README](README.md)。中文维护项目文档，命令或行为变化时同步英文 README。
 
 ## 本地检查
 

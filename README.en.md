@@ -57,7 +57,7 @@ Only hkrpg ESFM 32 and little-endian Windows AKPK are supported. Common containe
 
 ## Credits
 
-- [Escartem / AnimeWwise](https://github.com/Escartem/AnimeWwise) — Target reader and extraction workflow · [4.7 Mapper](https://github.com/ApprenTice-Von/AnimeWwise/blob/52d24e3/mapper.py)
+- [Escartem / AnimeWwise](https://github.com/Escartem/AnimeWwise) — Target reader and audio extraction tool. See [PCK media indexing](src/hsrmap/packages.py) and [Bank event tracing](src/hsrmap/banks.py) in this repository.
 - [Escartem / WwiseMapper](https://github.com/Escartem/WwiseMapper) — ESFM layout and path hashing · [map.zig](https://github.com/Escartem/WwiseMapper/blob/6635af6/src/map.zig)
 - [Dimbreath / TurnBasedGameData](https://github.com/DimbreathBot/TurnBasedGameData) — Character, voice and animation configuration · [4.7](https://github.com/DimbreathBot/TurnBasedGameData/tree/dad9155eb00fdeda31fb8456507c53590d49071f)
 - [bnnm / wwiser](https://github.com/bnnm/wwiser) — Wwise Bank object parser · [24eb88f](https://github.com/bnnm/wwiser/tree/24eb88f3b2a99d54c1062d8438a7bd04be88335d)

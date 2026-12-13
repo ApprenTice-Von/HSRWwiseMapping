@@ -57,7 +57,7 @@ JSONL 每行一条记录。`update.jsonl` 分开记录历史命中、验证通�
 
 ## Credits
 
-- [Escartem / AnimeWwise](https://github.com/Escartem/AnimeWwise) — 目标读取器与提取流程 · [4.7 Mapper](https://github.com/ApprenTice-Von/AnimeWwise/blob/52d24e3/mapper.py)
+- [Escartem / AnimeWwise](https://github.com/Escartem/AnimeWwise) — 目标读取器与音频提取工具。本项目的提取流程见 [PCK 媒体索引](src/hsrmap/packages.py) 和 [Bank 事件追踪](src/hsrmap/banks.py)。
 - [Escartem / WwiseMapper](https://github.com/Escartem/WwiseMapper) — ESFM 布局与路径哈希规则 · [map.zig](https://github.com/Escartem/WwiseMapper/blob/6635af6/src/map.zig)
 - [Dimbreath / TurnBasedGameData](https://github.com/DimbreathBot/TurnBasedGameData) — 角色、语音和动画事件配置 · [4.7](https://github.com/DimbreathBot/TurnBasedGameData/tree/dad9155eb00fdeda31fb8456507c53590d49071f)
 - [bnnm / wwiser](https://github.com/bnnm/wwiser) — Wwise Bank 对象解析 · [24eb88f](https://github.com/bnnm/wwiser/tree/24eb88f3b2a99d54c1062d8438a7bd04be88335d)
