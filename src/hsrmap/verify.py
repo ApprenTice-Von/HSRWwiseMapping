@@ -68,3 +68,20 @@ def independent(directory, source, target, allowed):
         if expected != b.get_key(key, True):
             raise ValueError(f"Mapper 差异 {key}")
     print(f"AnimeWwise Mapper 逐键一致 {len(b.keys)}")
+
+
+def diff(before, after, emit):
+    for key in sorted(before.records.keys() | after.records.keys()):
+        old = before.records.get(key)
+        new = after.records.get(key)
+        if old == new:
+            continue
+        if old is None:
+            kind = "added"
+        elif new is None:
+            kind = "lost"
+        elif old[0] != new[0]:
+            kind = "conflict"
+        else:
+            kind = "renamed"
+        emit(kind, key=f"{key:016x}", old=old, new=new)

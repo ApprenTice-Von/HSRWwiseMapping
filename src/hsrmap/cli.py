@@ -8,7 +8,7 @@ from .banks import recover
 from .esfm import dumps, load
 from .external import update
 from .naming import evidence, rename
-from .verify import changes, independent, verify
+from .verify import changes, diff, independent, verify
 
 DEFAULT = Path("output/maps/hkrpg.map")
 
@@ -42,6 +42,26 @@ def report(path, *inputs):
 
         yield emit
     print(path, dict(counts))
+
+
+def protect_inputs(args):
+    roots = [getattr(args, k, None) for k in ("game", "events", "wwiser", "excel")]
+    source = args.source.resolve()
+    if source.parent.name == "maps" and (source.parent.parent / "mapper.py").is_file():
+        roots.append(source.parent.parent)
+    for attr in ("report", "output", "diff"):
+        dest = getattr(args, attr, None)
+        if dest is None:
+            continue
+        if any(dest.resolve().is_relative_to(root.resolve()) for root in roots if root):
+            raise ValueError(f"输出位于只读输入目录 {dest}")
+        for name in ("source", "evidence", "audio", "target", "changes"):
+            inp = getattr(args, name, None)
+            if inp and (
+                dest.resolve() == inp.resolve()
+                or (dest.exists() and inp.exists() and dest.samefile(inp))
+            ):
+                raise ValueError(f"禁止覆盖输入 {dest}")
 
 
 def main():
@@ -80,8 +100,10 @@ def main():
             p.add_argument("target", type=Path)
             p.add_argument("--animewwise", type=Path)
             p.add_argument("--changes", type=Path)
+            p.add_argument("--diff", type=Path)
     args = parser.parse_args()
     try:
+        protect_inputs(args)
         m = load(args.source)
         print(
             "hkrpg",
@@ -111,7 +133,12 @@ def main():
             save(m, args.output, args.source)
         else:
             allowed = changes(args.changes)
-            verify(m, load(args.target), allowed)
+            after = load(args.target)
+            if args.diff:
+                with report(args.diff, args.source, args.target) as emit:
+                    diff(m, after, emit)
+            verify(m, after, allowed)
+            del after
             print("ESFM 语义一致")
             del m
             if args.animewwise:

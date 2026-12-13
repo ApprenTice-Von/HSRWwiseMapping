@@ -61,3 +61,23 @@ def test_invalid(tmp_path):
         p.write_bytes(data)
         with pytest.raises(ValueError):
             load(p)
+
+
+def test_read_only_and_diff(tmp_path):
+    from argparse import Namespace
+
+    from hsrmap.cli import protect_inputs
+    from hsrmap.verify import diff
+
+    args = Namespace(
+        source=tmp_path / "baseline.map",
+        game=tmp_path / "game",
+        report=tmp_path / "game/report.jsonl",
+    )
+    with pytest.raises(ValueError, match="只读"):
+        protect_inputs(args)
+    before = Mapping(47, ("SFX",), {1: ("SFX", "fx")})
+    after = Mapping(47, ("SFX",), {2: ("SFX", "new")})
+    result = []
+    diff(before, after, lambda kind, **kw: result.append(kind))
+    assert result == ["lost", "added"]
