@@ -1,6 +1,5 @@
 import argparse
 import json
-import sys
 from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
@@ -8,26 +7,10 @@ from pathlib import Path
 from .banks import recover
 from .esfm import dumps, load
 from .external import update
+from .naming import evidence, rename
+from .verify import changes, independent, verify
 
 DEFAULT = Path("output/maps/hkrpg.map")
-
-
-def independent(directory, source, target):
-    sys.dont_write_bytecode = True
-    sys.path.insert(0, str(directory.resolve()))
-    from mapper import Mapper
-
-    a, b = Mapper(source), Mapper(target)
-    if (
-        a.languages != b.languages
-        or a.music_keys != b.music_keys
-        or a.keys.keys() != b.keys.keys()
-    ):
-        raise ValueError("Mapper 语言表、音乐或键集合不同")
-    for key in a.keys:
-        if a.get_key(key, True) != b.get_key(key, True):
-            raise ValueError(f"Mapper 差异 {key}")
-    print(f"AnimeWwise Mapper 逐键一致 {len(a.keys)}")
 
 
 def save(m, target, source):
@@ -64,9 +47,16 @@ def report(path, *inputs):
 def main():
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(required=True, dest="command")
-    for name in ("inspect", "rebuild", "verify", "update", "banks"):
+    for name in ("inspect", "rebuild", "verify", "update", "banks", "rename"):
         p = sub.add_parser(name)
         p.add_argument("source", type=Path)
+        if name == "rename":
+            p.add_argument("evidence", type=Path)
+            p.add_argument("--include-new", action="store_true")
+            p.add_argument("--report", type=Path, default=Path("output/changes.jsonl"))
+            p.add_argument(
+                "-o", "--output", type=Path, default=Path("output/named/maps/hkrpg.map")
+            )
         if name == "rebuild":
             p.add_argument("-o", "--output", type=Path, default=DEFAULT)
         if name in ("update", "banks"):
@@ -89,6 +79,7 @@ def main():
         if name == "verify":
             p.add_argument("target", type=Path)
             p.add_argument("--animewwise", type=Path)
+            p.add_argument("--changes", type=Path)
     args = parser.parse_args()
     try:
         m = load(args.source)
@@ -103,6 +94,10 @@ def main():
         )
         if args.command == "inspect":
             print(dict(Counter(lang for lang, _ in m.records.values())))
+        elif args.command == "rename":
+            with report(args.report, args.source, args.output, args.evidence) as emit:
+                rename(m, evidence(args.evidence), args.include_new, emit)
+            save(m, args.output, args.source)
         elif args.command == "banks":
             with report(args.report, args.source, args.audio) as emit:
                 recover(
@@ -115,11 +110,11 @@ def main():
         elif args.command == "rebuild":
             save(m, args.output, args.source)
         else:
-            if m != load(args.target):
-                raise ValueError("版本、语言表、键、路径或音乐不同")
+            allowed = changes(args.changes)
+            verify(m, load(args.target), allowed)
             print("ESFM 语义一致")
             del m
             if args.animewwise:
-                independent(args.animewwise, args.source, args.target)
+                independent(args.animewwise, args.source, args.target, allowed)
     except (OSError, ValueError, ImportError) as e:
         parser.error(str(e))
