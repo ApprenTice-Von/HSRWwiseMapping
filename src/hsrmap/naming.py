@@ -106,6 +106,10 @@ def rename(m, rows, include_new, emit, *, rename_existing=True):
 
     groups = defaultdict(lambda: defaultdict(lambda: defaultdict(set)))
     for key, options in aliases.items():
+        languages = {option[-1] for option in options}
+        if len(languages) > 1:
+            emit("conflict", key=f"{key:016x}", languages=sorted(languages))
+            continue
         label, group, actor, branch, lang = min(options)
         groups[group, actor, label][branch][lang].add(key)
     occupied = {

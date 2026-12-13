@@ -37,6 +37,10 @@ def protect_inputs(args):
         roots.append(source.parent.parent)
     destinations = [getattr(args, attr, None) for attr in ("report", "output", "diff")]
     if hasattr(args, "out_dir"):
+        root = args.out_dir.resolve()
+        for parent in (root, *root.parents):
+            if (parent / "mapper.py").is_file() and (parent / "maps").is_dir():
+                raise ValueError(f"禁止写入 AnimeWwise 目录 {parent}")
         destinations = outputs(args.out_dir)
     for dest in destinations:
         if dest is None:

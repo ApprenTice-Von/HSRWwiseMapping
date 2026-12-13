@@ -29,7 +29,7 @@ def report(path, *inputs):
             print(json.dumps({"kind": kind, **values}, ensure_ascii=False), file=stream)
 
         yield emit
-    print(path, dict(counts))
+    print(path.name, dict(counts), flush=True)
 
 
 LANGUAGES = ("Chinese(PRC)", "English", "Japanese", "Korean", "SFX")
@@ -69,6 +69,9 @@ def build(args):
     active = tuple(lang for lang in m.languages if lang in counts)
     if not active:
         raise ValueError("本地包与基准语言无交集")
+    print(
+        "hkrpg", m.version, "本地索引", dict(counts), "输出", args.out_dir, flush=True
+    )
     targets = outputs(args.out_dir)
     for path in targets:
         if path.exists() and not path.is_file():

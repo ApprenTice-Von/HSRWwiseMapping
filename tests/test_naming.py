@@ -87,3 +87,12 @@ def test_allowed_changes():
     )
     with pytest.raises(ValueError, match="丢失"):
         verify(before, Mapping(47, ("English",)), {})
+
+
+def test_shared_key_across_languages_is_not_an_alias():
+    m = Mapping(47, ("English", "Japanese"))
+    rows = [row(1, lang, "skill_cast", 5) for lang in m.languages]
+    report = []
+    rename(m, rows, True, lambda kind, **kw: report.append(kind))
+    assert not m.records
+    assert report == ["conflict"]
