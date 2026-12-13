@@ -71,7 +71,7 @@ def evidence(path):
             yield key, row
 
 
-def rename(m, rows, include_new, emit):
+def rename(m, rows, include_new, emit, *, rename_existing=True):
     # 同一个媒体的所有别名都保存在证据文件中。优先使用能分类的事件。
     aliases = defaultdict(list)
     for key, row in rows:
@@ -134,7 +134,7 @@ def rename(m, rows, include_new, emit):
                 (key,) = keys
                 old = m.records.get(key, (lang, None))[1]
                 info = {"key": f"{key:016x}", "language": lang, "old": old, "new": new}
-                if old == new:
+                if old == new or (old is not None and not rename_existing):
                     continue
                 if old is None and not include_new:
                     emit("candidate", **info)

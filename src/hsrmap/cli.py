@@ -1,10 +1,9 @@
 import argparse
-import json
 from collections import Counter
-from contextlib import contextmanager
 from pathlib import Path
 
 from .banks import recover
+from .build import build, outputs, report
 from .esfm import dumps, load
 from .external import update
 from .naming import evidence, rename
@@ -24,33 +23,22 @@ def save(m, target, source):
     print(target, len(raw))
 
 
-@contextmanager
-def report(path, *inputs):
-    if any(
-        path.resolve() == p.resolve()
-        or (path.exists() and p.exists() and path.samefile(p))
-        for p in inputs
-    ):
-        raise ValueError("报告路径与输入或输出重叠")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    counts = Counter()
-    with path.open("w", encoding="utf-8") as stream:
-
-        def emit(kind, **values):
-            counts[kind] += 1
-            print(json.dumps({"kind": kind, **values}, ensure_ascii=False), file=stream)
-
-        yield emit
-    print(path, dict(counts))
-
-
 def protect_inputs(args):
-    roots = [getattr(args, k, None) for k in ("game", "events", "wwiser", "excel")]
-    source = args.source.resolve()
-    if source.parent.name == "maps" and (source.parent.parent / "mapper.py").is_file():
+    roots = [
+        getattr(args, k, None)
+        for k in ("game", "events", "wwiser", "excel", "animewwise")
+    ]
+    source = args.source.resolve() if args.source else None
+    if (
+        source
+        and source.parent.name.lower() == "maps"
+        and (source.parent.parent / "mapper.py").is_file()
+    ):
         roots.append(source.parent.parent)
-    for attr in ("report", "output", "diff"):
-        dest = getattr(args, attr, None)
+    destinations = [getattr(args, attr, None) for attr in ("report", "output", "diff")]
+    if hasattr(args, "out_dir"):
+        destinations = outputs(args.out_dir)
+    for dest in destinations:
         if dest is None:
             continue
         if any(dest.resolve().is_relative_to(root.resolve()) for root in roots if root):
@@ -101,9 +89,19 @@ def main():
             p.add_argument("--animewwise", type=Path)
             p.add_argument("--changes", type=Path)
             p.add_argument("--diff", type=Path)
+    p = sub.add_parser("build")
+    p.add_argument("--base", dest="source", type=Path)
+    p.add_argument("--version", type=int)
+    p.add_argument("--rename", action="store_true")
+    p.add_argument("--out-dir", type=Path, default=Path("output/build"))
+    p.add_argument("--animewwise", type=Path)
+    for option in ("game", "wwiser", "excel", "events", "audio"):
+        p.add_argument("--" + option, type=Path, required=True)
     args = parser.parse_args()
     try:
         protect_inputs(args)
+        if args.command == "build":
+            return build(args)
         m = load(args.source)
         print(
             "hkrpg",

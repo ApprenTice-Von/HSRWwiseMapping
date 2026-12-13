@@ -85,3 +85,23 @@ def diff(before, after, emit):
         else:
             kind = "renamed"
         emit(kind, key=f"{key:016x}", old=old, new=new)
+
+
+def check_mapper(directory, target, expected):
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(directory.resolve()))
+    from mapper import Mapper
+
+    actual = Mapper(target)
+    music = {str(k): f"{expected.root}\\{v}" for k, v in expected.music.items()}
+    if (
+        tuple(actual.languages) != expected.languages
+        or actual.music_keys != music
+        or len(actual.keys) != len(expected.records)
+    ):
+        raise ValueError("Mapper 语言表、音乐或键数不同")
+    for key, (lang, name) in expected.records.items():
+        token = f"{key:016x}"
+        if token not in actual.keys or actual.get_key(token, True) != [name, lang]:
+            raise ValueError(f"Mapper 差异 {token}")
+    print("AnimeWwise Mapper 逐键一致", len(actual.keys))

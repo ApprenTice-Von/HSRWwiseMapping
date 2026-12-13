@@ -81,7 +81,11 @@ def update(m, directory, game, radius, emit):
             valid = [
                 item
                 for item in index.get(key, ())
-                if (sfx or item.package.parent.name == lang) and item.complete()
+                if (
+                    item.package.parent.name == lang
+                    or (sfx and item.package.parent.name == "Windows")
+                )
+                and item.complete()
             ]
             if not valid:
                 emit("unverified", **info)
