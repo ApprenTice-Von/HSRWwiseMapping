@@ -2,23 +2,7 @@
 
 [English](README.en.md)
 
-从《崩坏：星穹铁道》的配置和本地音频包恢复名称，生成 AnimeWwise 可加载的 `maps/hkrpg.map`。纯 Python 读写 ESFM 32。重建已有 MAP 只需 Python 3.12+ 和 [uv](https://docs.astral.sh/uv/)。
-
-## 重建并独立验证
-
-以下 PowerShell 命令假定 AnimeWwise 与本项目位于同一父目录。4.7 参考基准来自 AnimeWwise 提交 `52d24e3`，包含 1,126,125 个键、四种语音和 SFX，音乐表为空。其他版本的条数可能不同。
-
-~~~powershell
-uv sync
-$map = "../AnimeWwise/maps/hkrpg.map"
-uv run hsrmap inspect $map
-uv run hsrmap rebuild $map
-uv run hsrmap verify $map output/maps/hkrpg.map --animewwise ../AnimeWwise
-~~~
-
-`rebuild` 原样保留显式键、版本、路径、语言和音乐关系，二进制布局可以变化。默认写入 `output/maps/hkrpg.map`，用 `-o` 指定另一个文件。重复执行会替换同名输出。先在独立目录中验证，再将选定版本用于 AnimeWwise。
-
-`verify` 默认用内置读取器比较。提供 `--animewwise` 后还会调用该目录中的原版 Mapper，分别加载输入与输出并逐键检查。传入 `--changes` 只允许报告声明的新增和改名。`--diff` 在校验前写出全部键差异，包括丢失和语言冲突。失败返回非零退出码。
+从《崩坏：星穹铁道》的配置和本地音频包恢复名称，生成 AnimeWwise 可加载的 `maps/hkrpg.map`。纯 Python 读写 ESFM 32。使用 Python 3.12+ 和 [uv](https://docs.astral.sh/uv/)。
 
 ## 从本地游戏恢复
 
@@ -30,11 +14,31 @@ uv run hsrmap verify $map output/maps/hkrpg.map --animewwise ../AnimeWwise
 | `data/events/` | `Config/ConfigAnimEvents/Avatar/Audio/` 下的角色动画 JSON |
 | `data/AudioConfig.json` | `Config/AudioConfig.json`，包含战斗与冒险事件模板 |
 | `$game` | 包含 StarRail_Data 的 Windows 游戏根目录 |
-| `$wwiser` | 包含 wwiser/parser/wparser.py 的源码根目录，仅 banks 需要 |
+| `$wwiser` | 包含 wwiser/parser/wparser.py 的源码根目录，build 和 banks 需要 |
 
 ~~~powershell
+uv sync
 $game = "D:/software/miHoYo Launcher/games/Star Rail Game"
 $wwiser = "data/wwiser-24eb88f3b2a99d54c1062d8438a7bd04be88335d"
+$inputs = @("--game", $game, "--excel", "data/ExcelOutput", "--events", "data/events", "--audio", "data/AudioConfig.json", "--wwiser", $wwiser)
+
+# 从零生成
+uv run hsrmap build @inputs --version 47 --out-dir output/fresh
+
+# 增量生成
+$map = "../AnimeWwise/maps/hkrpg.map"
+uv run hsrmap build @inputs --base $map --out-dir output/incremental
+~~~
+
+按需选择一条构建命令。从零生成需指定 ESFM 版本号（4.7 填 47，范围 1–127）。按本地索引建立语音及 SFX 语言表，音乐表留空。缺少本地证据的历史条目无法恢复。无需 AnimeWwise 仓库。
+
+使用 `--base` 时保留原版本、语言表、显式键、名称和音乐，缺包也保留历史条目。拒绝指定不同版本，跳过表外语言。加 `--rename` 允许改动已有角色语音路径。两种模式都会新增已验证的普通语音、SFX 和 Bank 映射。请自行核对游戏与快照版本。
+
+`--out-dir` 默认是 `output/build`。全部回读比对通过后替换目录内的 `maps/hkrpg.map`、`banks.jsonl` 和 `changes.jsonl`，请为不同构建指定不同目录。加 `--animewwise ../AnimeWwise` 可在替换前调用原版 Mapper 逐键检查。变更报告包含本地索引条数、缺失及排除语言、候选证据、变更对照和最终条数。往返与提取抽检见[开发验收](docs/validation.md)。
+
+## 分步排查
+
+~~~powershell
 uv run hsrmap update $map --game $game --excel data/ExcelOutput
 uv run hsrmap banks $map --game $game --events data/events --audio data/AudioConfig.json --wwiser $wwiser
 uv run hsrmap rename $map output/banks.jsonl

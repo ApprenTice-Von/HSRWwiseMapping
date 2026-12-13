@@ -2,23 +2,7 @@
 
 [中文](README.md)
 
-Recover Honkai: Star Rail audio names from configuration and local packages. The CLI writes AnimeWwise-compatible `maps/hkrpg.map` files in pure Python. Rebuilding an existing ESFM 32 map requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
-
-## Rebuild and verify
-
-These PowerShell examples assume a sibling AnimeWwise checkout. The 4.7 baseline at `52d24e3` has 1,126,125 keys, four voice languages, SFX and an empty music table. Counts vary across snapshots.
-
-~~~powershell
-uv sync
-$map = "../AnimeWwise/maps/hkrpg.map"
-uv run hsrmap inspect $map
-uv run hsrmap rebuild $map
-uv run hsrmap verify $map output/maps/hkrpg.map --animewwise ../AnimeWwise
-~~~
-
-Rebuilding preserves explicit keys, version, paths, language assignments and music. Binary layout can change. The default destination is `output/maps/hkrpg.map`. Use `-o` for a different file. Repeat runs replace previous outputs. Verify the chosen file before using it with AnimeWwise.
-
-By default, `verify` uses the internal reader. The `--animewwise` option also loads both files with the original Mapper and checks every key. Only additions and renames listed in `--changes` are allowed. Use `--diff` to save key differences, including missing records and language conflicts, before verification. A mismatch returns a nonzero exit code.
+Recover Honkai: Star Rail audio names from configuration and local packages. The CLI writes AnimeWwise-compatible `maps/hkrpg.map` files in pure Python. Use Python 3.12+ and [uv](https://docs.astral.sh/uv/).
 
 ## Recover from a local installation
 
@@ -30,11 +14,31 @@ Use matching snapshots from the sources below. The CLI imports code from the sup
 | `data/events/` | Avatar animation JSON files from `Config/ConfigAnimEvents/Avatar/Audio/` |
 | `data/AudioConfig.json` | `Config/AudioConfig.json` with both battle and adventure templates |
 | `$game` | Windows game root containing StarRail_Data |
-| `$wwiser` | Source directory containing wwiser/parser/wparser.py, required only by banks |
+| `$wwiser` | Source directory containing wwiser/parser/wparser.py, required by build and banks |
 
 ~~~powershell
+uv sync
 $game = "D:/software/miHoYo Launcher/games/Star Rail Game"
 $wwiser = "data/wwiser-24eb88f3b2a99d54c1062d8438a7bd04be88335d"
+$inputs = @("--game", $game, "--excel", "data/ExcelOutput", "--events", "data/events", "--audio", "data/AudioConfig.json", "--wwiser", $wwiser)
+
+# Fresh map
+uv run hsrmap build @inputs --version 47 --out-dir output/fresh
+
+# Incremental update
+$map = "../AnimeWwise/maps/hkrpg.map"
+uv run hsrmap build @inputs --base $map --out-dir output/incremental
+~~~
+
+Choose one command. A fresh build takes an explicit ESFM version (47 for 4.7, range 1–127). It uses indexed local voice languages and SFX, with an empty music table. Historical entries absent from local evidence cannot be recovered. No AnimeWwise checkout is required.
+
+With `--base`, the original version, language table, keys, names and music survive missing packages. A different version is rejected and extra languages are skipped. Add `--rename` to allow supported character renames. Both modes add verified external and Bank records. Check snapshot compatibility yourself.
+
+Each run checks the saved map against the in-memory plan before replacing `maps/hkrpg.map`, `banks.jsonl` and `changes.jsonl` under `--out-dir` (default `output/build`). Use separate directories for separate builds. Add `--animewwise ../AnimeWwise` for an independent full Mapper check. The changes report includes local index counts, missing and excluded languages, candidate evidence, changes and final totals. See [developer validation](docs/validation.md) for round trips and extraction tests.
+
+## Individual diagnostic steps
+
+~~~powershell
 uv run hsrmap update $map --game $game --excel data/ExcelOutput
 uv run hsrmap banks $map --game $game --events data/events --audio data/AudioConfig.json --wwiser $wwiser
 uv run hsrmap rename $map output/banks.jsonl
