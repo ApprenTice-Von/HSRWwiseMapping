@@ -36,6 +36,19 @@ With `--base`, the original version, language table, keys, names and music survi
 
 Each run checks the saved map against the in-memory plan before replacing `maps/hkrpg.map`, `banks.jsonl` and `changes.jsonl` under `--out-dir` (default `output/build`). Use separate directories for separate builds. Add `--animewwise ../AnimeWwise` for an independent full Mapper check. The changes report includes local index counts, missing and excluded languages, candidate evidence, changes and final totals. See [developer validation](docs/validation.md) for round trips and extraction tests.
 
+## Migrating existing voice names
+
+For the initial migration of a PR based on a map with numbered character voices, use the PR's current map as the base and write to a separate directory. Review `changes.jsonl` and check the candidate before replacing any file.
+
+~~~powershell
+uv run hsrmap build @inputs --base $map --rename --out-dir output/pr-update --animewwise ../AnimeWwise
+uv run hsrmap verify $map output/pr-update/maps/hkrpg.map --changes output/pr-update/changes.jsonl
+~~~
+
+After the migration, use the merged map as the base and omit `--rename`. New keys still get event-based names. Use the flag again only for a deliberate naming migration or correction. New events, missing packages and rule changes can shift variant numbers. Fresh builds have no existing names to migrate.
+
+The Bank report includes the actor, event token and configuration filenames. A death event and a heavy hit in the same animation file can establish an alias for runtime templates. Ambiguous aliases are skipped. Category labels and branch markers such as Self and Team come from the event. Historical character directories are preserved.
+
 ## Individual diagnostic steps
 
 ~~~powershell

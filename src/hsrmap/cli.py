@@ -96,7 +96,11 @@ def main():
     p = sub.add_parser("build")
     p.add_argument("--base", dest="source", type=Path)
     p.add_argument("--version", type=int)
-    p.add_argument("--rename", action="store_true")
+    p.add_argument(
+        "--rename",
+        action="store_true",
+        help="按当前事件证据迁移基准中的角色语音名称，日常增量默认保留旧名",
+    )
     p.add_argument("--out-dir", type=Path, default=Path("output/build"))
     p.add_argument("--animewwise", type=Path)
     for option in ("game", "wwiser", "excel", "events", "audio"):

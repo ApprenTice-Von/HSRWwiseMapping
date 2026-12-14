@@ -36,6 +36,19 @@ uv run hsrmap build @inputs --base $map --out-dir output/incremental
 
 `--out-dir` 默认是 `output/build`。全部回读比对通过后替换目录内的 `maps/hkrpg.map`、`banks.jsonl` 和 `changes.jsonl`，请为不同构建指定不同目录。加 `--animewwise ../AnimeWwise` 可在替换前调用原版 Mapper 逐键检查。变更报告包含本地索引条数、缺失及排除语言、候选证据、变更对照和最终条数。往返与提取抽检见[开发验收](docs/validation.md)。
 
+## 迁移已有角色语音名
+
+首次更新仍用数字编号的 PR 时，把该分支当前的 MAP 作为基准，输出到独立目录。替换前先核对 `changes.jsonl` 中的新增、改名与冲突，并验证候选文件。
+
+~~~powershell
+uv run hsrmap build @inputs --base $map --rename --out-dir output/pr-update --animewwise ../AnimeWwise
+uv run hsrmap verify $map output/pr-update/maps/hkrpg.map --changes output/pr-update/changes.jsonl
+~~~
+
+合入后，日常增量使用合入后的 MAP 作为基准，省略 `--rename`。新增键仍会按事件命名。只有主动修正旧名或切换命名规则时才需要再次启用。事件新增、缺包或规则变化都可能影响变体编号。从零生成没有旧名可迁移。
+
+Bank 报告记录角色、事件中的角色标识和配置文件名。同一动画文件中的死亡与重击事件可共同确认别名，用于展开运行时模板。跳过多个角色共用的歧义别名。类别及 Self、Team 等分支标记来自事件，历史角色目录保持原样。
+
 ## 分步排查
 
 ~~~powershell
