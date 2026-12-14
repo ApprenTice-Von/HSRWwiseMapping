@@ -12,16 +12,26 @@ BATTLE = {
     "high_threat": "01_TurnBegin_HighThreat",
     "atk_cast": "02_BasicAttack",
     "skill_cast": "03_Skill",
+    "skill_select": "03_SkillSelect",
     "ultra_skill_select": "04_UltimateSelect",
     "ultra_skill_cast": "05_UltimateCast",
     "ultra_skill_cast_breath": "05_UltimateCast_Breath",
+    "ultra_skill_cast_axe": "05_UltimateCast_Axe",
+    "ultra_skill_cast_fist": "05_UltimateCast_Fist",
+    "ultra_skill_cg": "05_UltimateCG",
     "hit_light": "06_HitLight",
     "hit_heavy": "07_HitHeavy",
+    "hit_special": "07_HitSpecial",
     "healing": "08_ReceiveHealing",
     "receive_buff": "09_ReceiveBuff",
     "die": "10_Death",
     "revive": "11_Revive",
     "waiting": "12_Idle",
+    "passive_skill": "13_PassiveSkill",
+    "passive_enhance_skill": "13_PassiveEnhanceSkill",
+    "hold_cast": "14_HoldCast",
+    "battleevent": "15_BattleEvent",
+    "guangzhui_dlc": "16_GuangzhuiDLC",
     "battle_victory_maze": "20_BattleVictory",
     "lookat_threat_maze": "21_LookAtThreat",
     "open_chest_maze": "22_OpenChest",
@@ -39,12 +49,16 @@ GROWTH = {
 
 def classify(event, actor):
     stem = event.lower().removeprefix("ev_vo_avatar_")
-    for suffix in (actor.lower(), actor.lower().replace("_", "")):
-        if stem.endswith("_" + suffix):
-            stem = stem[: -len(suffix) - 1]
-            break
-    else:
+    # 角色后缀有时还带分支名。仅识别已知格式，不能误删角色本身的数字。
+    token = re.escape(actor.lower())
+    compact = re.escape(actor.lower().replace("_", ""))
+    match = re.fullmatch(
+        rf"(.+)_(?:{token}|{compact})(?:_(a|b|again|self|team|failed|success|end|all|week|v?\d+))?",
+        stem,
+    )
+    if not match:
         return "battle", "99_Unknown"
+    stem, variant = match.groups()
     if stem.startswith("addtoteam_to"):
         target = stem.removeprefix("addtoteam_to")
         if re.fullmatch("[a-z0-9_]+", target):
@@ -53,7 +67,10 @@ def classify(event, actor):
         if stem == f"growth_{name}_unlock":
             return "archive", "01_Growth_" + label
     stem = re.sub(r"_?\d+", "", stem).replace("ulltra_", "ultra_")
-    return "battle", BATTLE.get(stem, "99_Unknown")
+    label = BATTLE.get(stem, "99_Unknown")
+    if variant and label != "99_Unknown":
+        label += "_" + variant.capitalize()
+    return "battle", label
 
 
 def evidence(path):
@@ -76,7 +93,7 @@ def rename(m, rows, include_new, emit, *, rename_existing=True):
     aliases = defaultdict(list)
     for key, row in rows:
         lang = row["language"]
-        group, label = classify(row["event"], row["actor"])
+        group, label = classify(row["event"], row.get("token", row["actor"]))
         actor = row["actor"]
         if key in m.records:
             old_lang, old = m.records[key]
@@ -104,6 +121,12 @@ def rename(m, rows, include_new, emit, *, rename_existing=True):
         )
         aliases[key].append((label, group, actor, branch, lang))
 
+    # 同分支若只有一种历史角色目录，缺语言的新键沿用该目录。
+    directories = defaultdict(set)
+    for key, options in aliases.items():
+        if key in m.records:
+            for _, group, actor, branch, _ in options:
+                directories[group, branch].add(actor)
     groups = defaultdict(lambda: defaultdict(lambda: defaultdict(set)))
     for key, options in aliases.items():
         languages = {option[-1] for option in options}
@@ -111,6 +134,12 @@ def rename(m, rows, include_new, emit, *, rename_existing=True):
             emit("conflict", key=f"{key:016x}", languages=sorted(languages))
             continue
         label, group, actor, branch, lang = min(options)
+        known = directories.get((group, branch))
+        if key not in m.records and known:
+            if len(known) != 1:
+                emit("conflict", key=f"{key:016x}", language=lang, actors=sorted(known))
+                continue
+            (actor,) = known
         groups[group, actor, label][branch][lang].add(key)
     occupied = {
         (lang, path.casefold())

@@ -27,42 +27,102 @@ def sound_names(obj):
             yield from sound_names(v)
 
 
-def events(directory, config):
+def events(directory, config, origins=None, emit=None):
     names = {}
-    actors = {}
+    owners = defaultdict(set)
+    sources = defaultdict(set)
+    animations = []
 
-    def add(name, actor):
+    def add(name, token, source, *, spelling=None):
         key = fnv(name, 32)
-        if names.setdefault(key, (name, actor))[0] != name:
-            raise ValueError(f"事件哈希冲突 {name}")
+        actor = actors[token]
+        if names.setdefault(key, (name, actor)) != (name, actor):
+            raise ValueError(f"事件或角色冲突 {name}")
+        if origins is not None:
+            info = origins.setdefault(key, {"token": spelling or token, "configs": []})
+            for item in [source, *sorted(sources[token])]:
+                if item not in info["configs"]:
+                    info["configs"].append(item)
 
     for file in sorted(directory.glob("Avatar_*_Audio_AnimEvent.json")):
         match = re.fullmatch(
             r"Avatar_(.+?)_\d\d(?:_[a-zA-Z]+)?_Audio_AnimEvent", file.stem
         )
-        if not match:
-            continue
-        actor = match[1].lower()
         sounds = set(sound_names(json.loads(file.read_bytes())))
         if not sounds:
             continue
-        actors[actor] = actor
+        if not match:
+            if file.name.startswith("Avatar_MissionBattleEvent"):
+                animations.append((file.name, None, sounds))
+            continue
+        actor = match[1].lower()
+        animations.append((file.name, actor, sounds))
+        tokens = {actor}
+        for name in sounds:
+            # 同一动画文件内两种独立事件共同确认别名，保留形态编号。
+            token = name.removeprefix("ev_vo_avatar_die_")
+            if (
+                token != name
+                and re.fullmatch("[a-z0-9_]+", token)
+                and "ev_vo_avatar_hit_heavy_" + token in sounds
+            ):
+                tokens.add(token)
+            if name.endswith("_" + actor.replace("_", "")):
+                tokens.add(actor.replace("_", ""))
+        for token in tokens:
+            owners[token].add(actor)
+            sources[token].add(file.name)
+    if emit:
+        for token, group in sorted(owners.items()):
+            if len(group) > 1:
+                emit(
+                    "unresolved",
+                    reason="ambiguous actor",
+                    token=token,
+                    actors=sorted(group),
+                    configs=sorted(sources[token]),
+                )
+    actors = {
+        token: next(iter(group))
+        for token, group in sorted(owners.items())
+        if len(group) == 1
+    }
+    for file, actor, sounds in animations:
         for name in sorted(sounds):
-            for i in range(3, len(name.split("_"))):
-                alias = "_".join(name.split("_")[i:])
-                if alias.replace("_", "") == actor.replace("_", ""):
-                    actors[alias] = actor
-                    add(name, actor)
-                    break
+            if actor is None:
+                match = re.fullmatch(
+                    r"ev_vo_avatar_battleevent\d*_(.+?)(?:_week|_all)?", name
+                )
+                if match and match[1] in actors:
+                    add(name, match[1], file)
+                continue
+            # 只匹配完整角色片段，允许角色后有分支标记。
+            matches = [
+                t
+                for t, a in actors.items()
+                if a == actor and re.search(rf"_{re.escape(t)}(?:_[^_]+)?$", name)
+            ]
+            if matches:
+                add(name, max(matches, key=len), file)
+            elif actor in ("playerboy", "playergirl"):
+                # 部分技能动画写作 playboy5 / playgirl5，不扩展到其他模板。
+                short = name.rsplit("_", 1)[-1]
+                full = short.replace("play", "player", 1)
+                if (
+                    re.fullmatch(r"play(?:boy|girl)\d+", short)
+                    and actors.get(full) == actor
+                    and file in sources[full]
+                ):
+                    add(name, full, file, spelling=short)
     templates = json.loads(config.read_bytes())
     for group in ("CharacterVOEventMap", "AdventureCharacterVOEventMap"):
         for template in templates[group].values():
-            for token, actor in actors.items():
+            for token in actors:
                 if "{1}" in template:
                     for other in actors:
-                        add(template.format(other, token).lower(), actor)
+                        add(template.format(other, token).lower(), token, config.name)
                 else:
-                    add(template.format(token).lower(), actor)
+                    add(template.format(token).lower(), token, config.name)
     if not names:
         raise ValueError("未发现角色事件")
     return names
@@ -150,7 +210,8 @@ def recover(game, directory, config, wwiser, languages, emit):
     sys.path.insert(0, str(wwiser.resolve()))
     from wwiser.parser.wparser import Parser
 
-    names = events(directory, config)
+    origins = {}
+    names = events(directory, config, origins, emit)
     paths = packages(game)
     actions = defaultdict(list)
     seen = set()
@@ -174,7 +235,12 @@ def recover(game, directory, config, wwiser, languages, emit):
                         )
                         seen.add(event)
     for event in sorted(names.keys() - seen):
-        emit("unresolved", event=names[event][0], reason="no play action")
+        emit(
+            "unresolved",
+            event=names[event][0],
+            **origins[event],
+            reason="no play action",
+        )
     print("events", len(seen), "banks", len(actions), flush=True)
     for lang in languages:
         if lang == "SFX":
@@ -205,6 +271,7 @@ def recover(game, directory, config, wwiser, languages, emit):
                     "action": aid,
                     "bank": bid,
                     "public": public,
+                    **origins[event],
                 }
                 try:
                     found = False

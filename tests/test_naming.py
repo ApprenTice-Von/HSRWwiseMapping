@@ -96,3 +96,48 @@ def test_shared_key_across_languages_is_not_an_alias():
     rename(m, rows, True, lambda kind, **kw: report.append(kind))
     assert not m.records
     assert report == ["conflict"]
+
+
+def test_branch_and_actor_digits():
+    assert classify("ev_vo_avatar_skill_cast02_beta5_self", "beta5") == (
+        "battle",
+        "03_Skill_Self",
+    )
+    assert classify("ev_vo_avatar_passive_skill_beta5", "beta5") == (
+        "battle",
+        "13_PassiveSkill",
+    )
+    assert classify("ev_vo_avatar_skill_cast_beta5", "beta") == ("battle", "99_Unknown")
+    assert classify("ev_vo_avatar_skill_cast_beta5_extra", "beta5") == (
+        "battle",
+        "99_Unknown",
+    )
+    assert classify("ev_vo_avatar_battleevent02_beta5_week", "beta5") == (
+        "battle",
+        "15_BattleEvent_Week",
+    )
+
+
+def test_alias_migration_is_repeatable():
+    m = Mapping(
+        47, ("English", "Japanese"), {1: ("English", r"voice\battle\ArchiveName\old")}
+    )
+    rows = []
+    for key, lang in enumerate(m.languages, 1):
+        _, item = row(key, lang, "skill_cast", 5)
+        item.update(
+            actor="ConfigName", token="beta5", event="ev_vo_avatar_skill_cast_beta5"
+        )
+        rows.append((key, item))
+    kinds = []
+
+    def emit(kind, **kw):
+        kinds.append(kind)
+
+    rename(m, rows, True, emit)
+    assert sorted(kinds) == ["added", "renamed"]
+    assert m.records[1][1] == r"voice\battle\ArchiveName\battle_ArchiveName_03_Skill_01"
+    assert m.records[2][1] == r"voice\battle\ArchiveName\battle_ArchiveName_03_Skill_01"
+    kinds.clear()
+    rename(m, reversed(rows), True, emit)
+    assert kinds == []
